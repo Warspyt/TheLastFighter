@@ -159,11 +159,10 @@ function draw() {
     hud.clear();
     drawCharSelect();
   } else if (gameState === "menu") {
-    // Efecto de cámara rotando lentamente para la vista previa
-    let camRadius = 800;
-    let camX = cos(frameCount * 0.005) * camRadius;
-    let camZ = sin(frameCount * 0.005) * camRadius;
-    camera(camX, -200, camZ, 0, 50, 0, 0, 1, 0);
+    // Paneo cinematográfico lineal paralelo al escenario (evita ver distorsión de perspectiva)
+    let panX = sin(frameCount * 0.005) * 600; // Oscila de -600 a +600
+    // La cámara mira hacia el frente directo (panX, -150, 0)
+    camera(panX, -150, 600, panX, -150, 0, 0, 1, 0);
     
     let previewIndex = menuSelectionIndex === 4 ? floor(frameCount / 60) % 4 : menuSelectionIndex;
     drawBackground(previewIndex);
@@ -257,25 +256,27 @@ function updateCamera() {
 
 function drawBackground(stageIdx) {
   if (stageIdx === undefined) stageIdx = selectedStageIndex;
+  let stage = stages[stageIdx];
   
-  let bg = stages[stageIdx].bg;
-  let fl = stages[stageIdx].floor;
-
-  // Fondo del escenario hiper-escalado
-  push();
-  translate(0, -400, -3500); 
-  noStroke();
-  texture(bg);
-  plane(16000, 9000); 
-  pop();
-
-  // Suelo extendido masivamente
-  push();
-  translate(0, groundY + 50, 0); 
-  noStroke();
-  texture(fl);
-  box(12000, 100, 12000); 
-  pop();
+  if (stage && stage.bg) {
+    textureMode(NORMAL);
+    texture(stage.bg);
+    push();
+    translate(0, -200, -800); 
+    // Hacer la imagen masiva para que la cámara nunca llegue a sus bordes
+    plane(5000, 2500); 
+    pop();
+  }
+  
+  if (stage && stage.floor) {
+    texture(stage.floor);
+    push();
+    translate(0, groundY, 0);
+    rotateX(PI/2);
+    // Suelo infinito
+    plane(5000, 5000); 
+    pop();
+  }
 }
 
 function drawPreBattle() {
@@ -346,32 +347,129 @@ function drawPreBattle() {
 }
 
 function drawMenu() {
-  hud.fill(0, 0, 0, 160);
+  // Oscurecer ligeramente para resaltar la interfaz
+  hud.fill(0, 0, 0, 100);
   hud.noStroke();
-  hud.rect(0, 0, width, height);
+  hud.rect(0, 0, width, height); 
   
   hud.textAlign(CENTER, CENTER);
+  hud.fill(255, 215, 0); // Dorado
+  hud.textSize(48);
+  hud.text("SELECT STAGE", width/2, 60);
+  
+  let options = [];
+  for (let i = 0; i < stages.length; i++) {
+    options.push(stages[i].name);
+  }
+  options.push("RANDOM");
+  
+  // Nombre del escenario seleccionado
+  hud.fill(255);
+  hud.textSize(36);
+  // Pequeño recuadro translúcido detrás del texto
+  hud.fill(0, 0, 0, 150);
+  hud.rect(width/2 - 200, 110, 400, 60, 10);
   hud.fill(0, 255, 255);
-  hud.textSize(54);
-  hud.text("SELECT STAGE", width/2, 100);
+  hud.text(options[menuSelectionIndex], width/2, 140);
   
-  let options = ["Cyberpunk City", "Golden Bridge", "Desert Ruins", "Urban Street", "Random"];
+  // Flechas intermitentes al lado del nombre
+  if (frameCount % 60 < 30) {
+    hud.text("<", width/2 - 170, 140);
+    hud.text(">", width/2 + 170, 140);
+  }
+
+  // --- Galería de Escenarios (Tarjetas) ---
+  let totalOptions = options.length;
+  let thumbW = 160;
+  let thumbH = 100;
+  let gap = 20;
+  let totalWidth = (thumbW * totalOptions) + (gap * (totalOptions - 1));
+  let startX = (width - totalWidth) / 2;
+  let thumbY = height - 200;
   
-  hud.textSize(32);
-  for (let i = 0; i < options.length; i++) {
-    let y = 200 + i * 50;
-    if (i === menuSelectionIndex) {
+  for (let i = 0; i < totalOptions; i++) {
+    let tx = startX + i * (thumbW + gap);
+    
+    // Si está seleccionado, animar el tamaño ligeramente y borde brillante
+    let isSelected = (i === menuSelectionIndex);
+    let drawY = isSelected ? thumbY - 10 : thumbY;
+    
+    hud.strokeWeight(isSelected ? 6 : 2);
+    hud.stroke(isSelected ? color(255, 215, 0) : color(100));
+    hud.fill(20);
+    hud.rect(tx, drawY, thumbW, thumbH, 8);
+    
+    if (i === totalOptions - 1) { // RANDOM
+      hud.noStroke();
       hud.fill(255, 255, 0);
-      hud.text("► " + options[i] + " ◄", width/2, y);
+      hud.textSize(60);
+      hud.textAlign(CENTER, CENTER);
+      hud.text("?", tx + thumbW/2, drawY + thumbH/2);
     } else {
-      hud.fill(200);
-      hud.text(options[i], width/2, y);
+      let stage = stages[i];
+      if (stage && stage.bg) {
+        // Recortar la imagen del fondo para la miniatura
+        hud.image(stage.bg, tx + 4, drawY + 4, thumbW - 8, thumbH - 8, 
+                  stage.bg.width/4, stage.bg.height/4, stage.bg.width/2, stage.bg.height/2);
+      }
     }
   }
   
-  hud.textSize(16);
-  hud.fill(180);
-  hud.text("W/S or UP/DOWN to navigate  -  ENTER to select", width/2, height - 50);
+  hud.fill(255);
+  hud.noStroke();
+  hud.textSize(20);
+  hud.textAlign(CENTER, CENTER);
+  hud.text("A/D or LEFT/RIGHT to navigate  -  ENTER to select", width/2, height - 30);
+}
+
+function drawPreview(charData, isFacingLeft) {
+  if (charData === "RANDOM") {
+    hud.fill(255, 255, 0);
+    hud.textSize(120);
+    hud.text("?", 0, 0);
+    return;
+  }
+  
+  let img = charData.img;
+  if (!img) return;
+  
+  let cols = charData.cols || 8;
+  let rows = charData.rows || 1;
+  let anims = charData.animations || { idle: [0] };
+  
+  let frameW = img.width / cols;
+  let frameH = img.height / rows;
+  
+  let activeAnim = anims.idle;
+  let animSpeed = 5;
+  let frameIndex = activeAnim[floor(frameCount / animSpeed) % activeAnim.length];
+  
+  let col = frameIndex % cols;
+  let row = floor(frameIndex / cols);
+  
+  let sx = col * frameW;
+  let sy = row * frameH;
+  
+  let cScale = charData.scale || 1.0;
+  let drawH = 180 * cScale;
+  
+  // Limitar el tamaño máximo en la previsualización para personajes colosales como Onslaught
+  if (drawH > 220) {
+    drawH = 220;
+  }
+  
+  let drawW = drawH * (frameW / frameH);
+  
+  let flip = isFacingLeft;
+  if (charData.flipDefault) flip = !flip;
+  
+  hud.push();
+  if (flip) {
+    hud.scale(-1, 1);
+  }
+  // Dibujar imagen desplazada ligeramente hacia arriba para no solapar el nombre
+  hud.image(img, -drawW/2, -drawH/2 - 20, drawW, drawH, sx, sy, frameW, frameH);
+  hud.pop();
 }
 
 function drawCharSelect() {
@@ -386,59 +484,160 @@ function drawCharSelect() {
     options.push(characters[i].name);
   }
   options.push("RANDOM");
+  
   // Contenedor Jugador 1
   hud.push();
-  hud.translate(width/4, height/2 + 20);
+  hud.translate(width/4, height/2); // Movido hacia arriba
   hud.fill(20, 20, 40);
   hud.stroke(0, 255, 255);
   hud.strokeWeight(4);
-  hud.rect(-150, -150, 300, 300, 10);
+  hud.rect(-150, -170, 300, 340, 10); // Más alto (340px)
   
   hud.noStroke();
   hud.fill(0, 255, 255);
   hud.textSize(24);
-  hud.text("PLAYER 1", 0, -120);
+  hud.text("PLAYER 1", 0, -140);
   
-  hud.textSize(20);
-  for(let i = 0; i < options.length; i++) {
-    if (i === p1CharIndex) hud.fill(255, 255, 0);
-    else hud.fill(200);
-    hud.text(options[i], 0, -70 + i * 35); // Reajuste de altura para dar cabida a más personajes
+  // Flechas intermitentes
+  if (frameCount % 60 < 30 && !p1Ready) {
+    hud.fill(0, 255, 255);
+    hud.textSize(40);
+    hud.text("<", -120, -10);
+    hud.text(">", 120, -10);
   }
+
+  // Nombre del personaje seleccionado
+  hud.fill(255, 255, 0);
+  hud.textSize(28);
+  hud.text(options[p1CharIndex], 0, 125);
+  
+  // Previsualización animada
+  let char1 = (p1CharIndex === characters.length) ? "RANDOM" : characters[p1CharIndex];
+  drawPreview(char1, false);
   
   if (p1Ready) {
     hud.fill(0, 255, 0);
-    hud.textSize(28);
-    hud.text("READY!", 0, 110);
+    hud.textSize(32);
+    // Un leve recuadro para que el texto resalte sobre el personaje
+    hud.rect(-80, -20, 160, 40, 5);
+    hud.fill(0);
+    hud.text("READY!", 0, 0);
+  } else {
+    // Indicador parpadeante de cómo confirmar
+    if (frameCount % 60 < 45) {
+      hud.fill(180, 255, 180);
+      hud.textSize(16);
+      hud.text("PRESS 'F' TO SELECT", 0, 150);
+    }
   }
   hud.pop();
   
   // Contenedor Jugador 2
   hud.push();
-  hud.translate(3 * width/4, height/2 + 20);
+  hud.translate(3 * width/4, height/2); // Movido hacia arriba
   hud.fill(20, 20, 40);
   hud.stroke(255, 0, 255);
   hud.strokeWeight(4);
-  hud.rect(-150, -150, 300, 300, 10);
+  hud.rect(-150, -170, 300, 340, 10); // Más alto (340px)
   
   hud.noStroke();
   hud.fill(255, 0, 255);
   hud.textSize(24);
-  hud.text("PLAYER 2", 0, -120);
+  hud.text("PLAYER 2", 0, -140);
   
-  hud.textSize(20);
-  for(let i = 0; i < options.length; i++) {
-    if (i === p2CharIndex) hud.fill(255, 255, 0);
-    else hud.fill(200);
-    hud.text(options[i], 0, -70 + i * 35);
+  // Flechas intermitentes
+  if (frameCount % 60 < 30 && !p2Ready) {
+    hud.fill(255, 0, 255);
+    hud.textSize(40);
+    hud.text("<", -120, -10);
+    hud.text(">", 120, -10);
   }
+
+  // Nombre del personaje seleccionado
+  hud.fill(255, 255, 0);
+  hud.textSize(28);
+  hud.text(options[p2CharIndex], 0, 125);
+  
+  // Previsualización animada
+  let char2 = (p2CharIndex === characters.length) ? "RANDOM" : characters[p2CharIndex];
+  drawPreview(char2, true);
   
   if (p2Ready) {
     hud.fill(0, 255, 0);
-    hud.textSize(28);
-    hud.text("READY!", 0, 110);
+    hud.textSize(32);
+    hud.rect(-80, -20, 160, 40, 5);
+    hud.fill(0);
+    hud.text("READY!", 0, 0);
+  } else {
+    // Indicador parpadeante de cómo confirmar
+    if (frameCount % 60 < 45) {
+      hud.fill(255, 180, 255);
+      hud.textSize(16);
+      hud.text("PRESS 'J' TO SELECT", 0, 150);
+    }
   }
   hud.pop();
+  
+  // --- Galería de Retratos (Thumbnails) ---
+  let totalOptions = options.length;
+  let thumbSize = 60;
+  let gap = 15;
+  let totalWidth = (thumbSize * totalOptions) + (gap * (totalOptions - 1));
+  let startX = (width - totalWidth) / 2;
+  let thumbY = height - 90; // Bajado mucho más, casi tocando el texto inferior
+  
+  for (let i = 0; i < totalOptions; i++) {
+    let tx = startX + i * (thumbSize + gap);
+    
+    // Dibujar borde según quién lo selecciona
+    hud.strokeWeight(4);
+    if (i === p1CharIndex && i === p2CharIndex) {
+      // Ambos seleccionan: mitad cyan, mitad magenta
+      hud.stroke(0, 255, 255);
+      hud.rect(tx, thumbY, thumbSize/2, thumbSize, 5, 0, 0, 5);
+      hud.stroke(255, 0, 255);
+      hud.rect(tx + thumbSize/2, thumbY, thumbSize/2, thumbSize, 0, 5, 5, 0);
+      hud.fill(30);
+      hud.noStroke();
+      hud.rect(tx+2, thumbY+2, thumbSize-4, thumbSize-4, 3);
+    } else if (i === p1CharIndex) {
+      hud.stroke(0, 255, 255);
+      hud.fill(30);
+      hud.rect(tx, thumbY, thumbSize, thumbSize, 5);
+    } else if (i === p2CharIndex) {
+      hud.stroke(255, 0, 255);
+      hud.fill(30);
+      hud.rect(tx, thumbY, thumbSize, thumbSize, 5);
+    } else {
+      hud.stroke(50);
+      hud.fill(30);
+      hud.rect(tx, thumbY, thumbSize, thumbSize, 5);
+    }
+    
+    // Dibujar contenido (rostro o ?)
+    if (i === totalOptions - 1) { // RANDOM
+      hud.noStroke();
+      hud.fill(255, 255, 0);
+      hud.textSize(40);
+      hud.textAlign(CENTER, CENTER);
+      hud.text("?", tx + thumbSize/2, thumbY + thumbSize/2);
+    } else {
+      let char = characters[i];
+      if (char.img) {
+        let cols = char.cols || 8;
+        let rows = char.rows || 1;
+        let fw = char.img.width / cols;
+        let fh = char.img.height / rows;
+        // Dibujamos el primer fotograma de su idle para el retrato
+        let idleFrame = char.animations.idle[0];
+        let sx = (idleFrame % cols) * fw;
+        let sy = floor(idleFrame / cols) * fh;
+        
+        hud.image(char.img, tx + 5, thumbY + 5, thumbSize - 10, thumbSize - 10, 
+                  sx + fw * 0.15, sy + fh * 0.1, fw * 0.7, fh * 0.7); // Recorte ajustado
+      }
+    }
+  }
 }
 
 function handleInput() {
@@ -466,20 +665,19 @@ function handleInput() {
 }
 
 function keyPressed() {
-  let totalOptions = characters.length + 1;
-  
+  let totalOptions = characters.length + 1; // +1 por la opción Random
   if (gameState === "charSelect") {
     if (!p1Ready) {
-      if (keyCode === 87) { p1CharIndex = (p1CharIndex - 1 + totalOptions) % totalOptions; }
-      if (keyCode === 83) { p1CharIndex = (p1CharIndex + 1) % totalOptions; }
+      if (keyCode === 87 || keyCode === 65) { p1CharIndex = (p1CharIndex - 1 + totalOptions) % totalOptions; }
+      if (keyCode === 83 || keyCode === 68) { p1CharIndex = (p1CharIndex + 1) % totalOptions; }
       if (keyCode === 70) { 
         p1Ready = true; 
         if (p1CharIndex === characters.length) p1CharIndex = floor(random(characters.length));
       }
     }
     if (!p2Ready) {
-      if (keyCode === UP_ARROW) { p2CharIndex = (p2CharIndex - 1 + totalOptions) % totalOptions; }
-      if (keyCode === DOWN_ARROW) { p2CharIndex = (p2CharIndex + 1) % totalOptions; }
+      if (keyCode === UP_ARROW || keyCode === LEFT_ARROW) { p2CharIndex = (p2CharIndex - 1 + totalOptions) % totalOptions; }
+      if (keyCode === DOWN_ARROW || keyCode === RIGHT_ARROW) { p2CharIndex = (p2CharIndex + 1) % totalOptions; }
       if (keyCode === 74) { 
         p2Ready = true; 
         if (p2CharIndex === characters.length) p2CharIndex = floor(random(characters.length));
@@ -496,11 +694,11 @@ function keyPressed() {
     }
   } else if (gameState === "menu") {
     // Navegación de menú
-    if (keyCode === 87 || keyCode === UP_ARROW) {
+    if (keyCode === 65 || keyCode === LEFT_ARROW) {
       menuSelectionIndex--;
       if (menuSelectionIndex < 0) menuSelectionIndex = 4;
     }
-    if (keyCode === 83 || keyCode === DOWN_ARROW) {
+    if (keyCode === 68 || keyCode === RIGHT_ARROW) {
       menuSelectionIndex++;
       if (menuSelectionIndex > 4) menuSelectionIndex = 0;
     }
