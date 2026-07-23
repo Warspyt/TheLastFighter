@@ -8,6 +8,7 @@ class Fighter {
     this.depth = 60;
     this.color = color;
     this.controls = controls;
+    this.character = null;
 
     this.vx = 0;
     this.vy = 0;
@@ -28,6 +29,10 @@ class Fighter {
     
     this.angle = 0;
     this.wins = 0;
+  }
+
+  setCharacter(config) {
+    this.character = config;
   }
 
   update() {
@@ -82,17 +87,16 @@ class Fighter {
       this.isAttacking = true;
       this.attackCooldown = 25;
       this.attackFrame = 0;
-
-      // Distancia real en 3D (plano XZ)
-      let d = dist(this.x, this.z, opponent.x, opponent.z);
       
-      // Colisión horizontal: la distancia debe ser menor que el rango de ataque + radio del rival
-      let hitHorizontal = d < (this.attackRange + this.w/2 + opponent.w/2);
-
-      // Colisión Vertical
-      let hitVertical = abs(this.y - opponent.y) < (this.h/2 + opponent.h/2);
-
-      if (hitHorizontal && hitVertical) {
+      let cScale = this.character ? (this.character.scale || 1.0) : 1.0;
+      // Rango de ataque masivo para compensar el tamaño titánico de los sprites
+      let attackRange = 160 * cScale; 
+      
+      // Hit detection (distancia X considerando el rango expandido)
+      let distX = abs(this.x - opponent.x);
+      let distZ = abs(this.z - opponent.z);
+      
+      if (distX < (this.w/2 + opponent.w/2 + attackRange) && distZ < 60) {
         let damage = 10;
         if (opponent.isBlocking) {
           damage = 2; // Daño mitigado por bloqueo
@@ -108,48 +112,119 @@ class Fighter {
 
   show(opponent) {
     push();
-    
-    // Calcular ángulo para mirar directamente al oponente
-    if (opponent) {
-      // atan2(x, z) nos da el ángulo de rotación sobre Y
-      this.angle = atan2(opponent.x - this.x, opponent.z - this.z);
-    }
-    
     translate(this.x, this.y, this.z);
-    rotateY(this.angle);
 
-    if (this.isBlocking) {
-      fill(100, 100, 150);
-      ambientMaterial(100, 100, 150);
-    } else if (this.isAttacking) {
-      fill(255, 100, 100);
-      ambientMaterial(255, 100, 100);
-    } else {
-      fill(this.color);
-      ambientMaterial(this.color);
-    }
-    
-    stroke(255);
-    strokeWeight(2);
-    box(this.w, this.h, this.depth);
-
-    // Visor frontal (ojos)
-    push();
-    fill(255);
-    ambientMaterial(255);
-    noStroke();
-    translate(0, -this.h/4, this.depth/2 + 2); // Posicionado enfrente
-    box(30, 10, 4);
-    pop();
-
-    // Hitbox de ataque visual
-    if (this.isAttacking) {
-      push();
-      fill(255, 0, 0, 100);
+    if (this.character && this.character.img) {
+      // --- BILLBOARDING (SPRITES 2D) ---
+      let img = this.character.img;
+      let cols = this.character.cols || 8;
+      let rows = this.character.rows || 1;
+      let anims = this.character.animations || { idle: [0], walk: [0], attack: [0], jump: [0] };
+      
+      let frameW = img.width / cols;
+      let frameH = img.height / rows;
+      
+      // Lógica de Animación Fluida (Arreglos)
+      let activeAnim = anims.idle; // Idle por defecto
+      if (this.isAttacking) activeAnim = anims.attack; 
+      else if (this.isBlocking) activeAnim = anims.block || [anims.idle[0]]; // Se congela si no hay frame de defensa
+      else if (abs(this.vx) > 0 || abs(this.vz) > 0) activeAnim = anims.walk;
+      else if (!this.isGrounded) activeAnim = anims.jump;
+      
+      // Ciclado de fotogramas (cambia cada 5 cuadros del juego)
+      let animSpeed = 5;
+      let frameIndex = activeAnim[floor(frameCount / animSpeed) % activeAnim.length];
+      
+      let col = frameIndex % cols;
+      let row = floor(frameIndex / cols);
+      
+      // Coordenadas UV
+      let u1 = (col * frameW) / img.width;
+      let v1 = (row * frameH) / img.height;
+      let u2 = ((col + 1) * frameW) / img.width;
+      let v2 = ((row + 1) * frameH) / img.height;
+      
       noStroke();
-      translate(0, 0, this.depth/2 + this.attackRange/2);
-      box(this.w, 25, this.attackRange);
+      texture(img);
+      textureMode(NORMAL);
+      
+      // Voltear el sprite si el oponente está a la izquierda
+      let isFacingLeft = (opponent && opponent.x < this.x);
+      if (this.character.flipDefault) {
+        isFacingLeft = !isFacingLeft;
+      }
+      
+      // Aplicamos la Escala Proporcional y los hacemos MASIVOS
+      // PERO respetando la Relación de Aspecto nativa del sprite para no deformarlos
+      let cScale = this.character.scale || 1.0;
+      let aspectRatio = frameW / frameH;
+      
+      let drawH = this.h * 3.5 * cScale; 
+      let drawW = drawH * aspectRatio;
+      
+      // Ajustar altura para que no atraviese el suelo
+      let offset_Y = this.h/2 - drawH/2;
+      
+      push();
+      translate(0, offset_Y, 0); // Desplazar hacia arriba visualmente
+      
+      beginShape();
+      if (isFacingLeft) {
+        vertex(-drawW/2, -drawH/2, 0, u2, v1);
+        vertex( drawW/2, -drawH/2, 0, u1, v1);
+        vertex( drawW/2,  drawH/2, 0, u1, v2);
+        vertex(-drawW/2,  drawH/2, 0, u2, v2);
+      } else {
+        vertex(-drawW/2, -drawH/2, 0, u1, v1);
+        vertex( drawW/2, -drawH/2, 0, u2, v1);
+        vertex( drawW/2,  drawH/2, 0, u2, v2);
+        vertex(-drawW/2,  drawH/2, 0, u1, v2);
+      }
+      endShape(CLOSE);
+      pop(); // Restaurar el offset Y
+      
+      // Red box removed
+
+    } else {
+      // --- GEOMETRÍA ORIGINAL 3D (Fallback) ---
+      if (opponent) {
+        this.angle = atan2(opponent.x - this.x, opponent.z - this.z);
+      }
+      rotateY(this.angle);
+
+      if (this.isBlocking) {
+        fill(100, 100, 150);
+        ambientMaterial(100, 100, 150);
+      } else if (this.isAttacking) {
+        fill(255, 100, 100);
+        ambientMaterial(255, 100, 100);
+      } else {
+        fill(this.color);
+        ambientMaterial(this.color);
+      }
+      
+      stroke(255);
+      strokeWeight(2);
+      box(this.w, this.h, this.depth);
+
+      // Visor frontal
+      push();
+      fill(255);
+      ambientMaterial(255);
+      noStroke();
+      translate(0, -this.h/4, this.depth/2 + 2);
+      box(30, 10, 4);
       pop();
+
+      // Hitbox visual 3D
+      if (this.isAttacking) {
+        push();
+        fill(255, 0, 0, 100);
+        noStroke();
+        translate(0, 0, this.depth/2 + this.attackRange/2);
+        box(this.w, 25, this.attackRange);
+        pop();
+      }
     }
 
     pop();
