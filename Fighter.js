@@ -23,6 +23,7 @@ class Fighter {
     this.maxHealth = 100;
     this.isBlocking = false;
     this.isAttacking = false;
+    this.hurtTimer = 0;
     this.attackCooldown = 0;
     this.attackFrame = 0;
     this.attackRange = 60;
@@ -59,6 +60,7 @@ class Fighter {
     this.z = constrain(this.z, -300 + this.depth/2, 300 - this.depth/2);
 
     if (this.attackCooldown > 0) this.attackCooldown--;
+    if (this.hurtTimer > 0) this.hurtTimer--;
     if (this.isAttacking) {
       this.attackFrame++;
       if (this.attackFrame > 15) {
@@ -102,6 +104,7 @@ class Fighter {
           damage = 2; // Daño mitigado por bloqueo
         }
         opponent.health = max(opponent.health - damage, 0);
+        opponent.hurtTimer = 15; // Activar feedback visual de dolor
       }
     }
   }
@@ -126,7 +129,8 @@ class Fighter {
       
       // Lógica de Animación Fluida (Arreglos)
       let activeAnim = anims.idle; // Idle por defecto
-      if (this.isAttacking) activeAnim = anims.attack; 
+      if (this.hurtTimer > 0) activeAnim = anims.hurt || [anims.idle[0]]; // Animación de dolor o paralización
+      else if (this.isAttacking) activeAnim = anims.attack; 
       else if (this.isBlocking) activeAnim = anims.block || [anims.idle[0]]; // Se congela si no hay frame de defensa
       else if (abs(this.vx) > 0 || abs(this.vz) > 0) activeAnim = anims.walk;
       else if (!this.isGrounded) activeAnim = anims.jump;
@@ -144,7 +148,10 @@ class Fighter {
       let u2 = ((col + 1) * frameW) / img.width;
       let v2 = ((row + 1) * frameH) / img.height;
       
+      fill(255); // Relleno blanco de seguridad para WebGL
       noStroke();
+      if (this.hurtTimer > 0) tint(255, 0, 0); // Filtro rojo
+      else tint(255); // Blanco puro (equivalente a noTint pero sin causar crasheos en WebGL)
       texture(img);
       textureMode(NORMAL);
       

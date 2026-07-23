@@ -261,7 +261,7 @@ function drawMenu() {
   
   hud.textSize(16);
   hud.fill(180);
-  hud.text("W/S o ARRIBA/ABAJO para navegar  -  ENTER para seleccionar", width/2, height - 50);
+  hud.text("W/S or UP/DOWN to navigate  -  ENTER to select", width/2, height - 50);
 }
 
 function drawCharSelect() {
@@ -465,7 +465,7 @@ function drawHUD() {
   hud.text(p1Name + " (Wins: " + player1.wins + ")", 50, 25);
   
   hud.textAlign(LEFT, BOTTOM); // Alineación inferior simétrica
-  hud.text("(W/S/A/D: Mover | Espacio: Saltar | F: Atacar)", 50, height - 30);
+  hud.text("(W/S/A/D: Move | Space: Jump | F: Attack)", 50, height - 30);
   hud.pop();
   
   // --- Pantalla / Marco para Jugador 2 ---
@@ -482,7 +482,7 @@ function drawHUD() {
   hud.fill(255);
   hud.textAlign(RIGHT, BOTTOM); // Alineación inferior simétrica
   hud.textSize(20);
-  hud.text("(Flechas: Mover | Shift: Saltar | J: Atacar)", width - 50, height - 30);
+  hud.text("(Arrows: Move | Shift: Jump | J: Attack)", width - 50, height - 30);
 
   // Barras de vida J2
   let p2Name = player2.character ? player2.character.name : "PLAYER 2";
@@ -504,10 +504,16 @@ function drawHUD() {
   hud.push();
   hud.translate(width/2, 50);
   
+  hud.noStroke();
+  hud.fill(15, 15, 25, 240); // Cristal oscuro
+  hud.circle(0, 0, 70);
+  
+  let timeRatio = roundTime / 99.0;
   hud.stroke(255, 215, 0, 220); // Dorado brillante
   hud.strokeWeight(4);
-  hud.fill(15, 15, 25, 240); // Cristal oscuro
-  hud.circle(0, 0, 70); 
+  hud.noFill();
+  // El arco decrece a medida que el tiempo se agota
+  hud.arc(0, 0, 70, 70, -PI/2, -PI/2 + (TWO_PI * timeRatio));
   
   // Aro interior sutil
   hud.stroke(255, 255, 255, 80);
@@ -573,7 +579,7 @@ function showRoundOverMessage() {
   
   hud.textSize(24);
   hud.fill(255);
-  hud.text("Presiona ENTER para volver al menú", width / 2, height / 2 + 40);
+  hud.text("Press ENTER to return to menu", width / 2, height / 2 + 40);
 }
 
 function nextRound() {
