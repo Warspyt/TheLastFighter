@@ -3,9 +3,37 @@ let player2;
 let groundY = 150;
 let roundTime = 99;
 let roundTimer = 0;
-let gameState = "fight"; // "fight", "roundover", "gameover"
+let gameState = "menu"; // "menu", "fight", "roundover", "gameover"
 let winner = null;
 let hud; // Búfer 2D para interfaz
+let stages = [];
+let menuSelectionIndex = 0;
+let selectedStageIndex = 0;
+
+function preload() {
+  stages = [
+    {
+      name: "Cyberpunk City",
+      bg: loadImage('assets/city_bg.png'),
+      floor: loadImage('assets/city_floor.png')
+    },
+    {
+      name: "Golden Bridge",
+      bg: loadImage('assets/bridge_bg.png'),
+      floor: loadImage('assets/bridge_floor.png')
+    },
+    {
+      name: "Desert Ruins",
+      bg: loadImage('assets/desert_bg.png'),
+      floor: loadImage('assets/desert_floor.png')
+    },
+    {
+      name: "Urban Street",
+      bg: loadImage('assets/street_bg.png'),
+      floor: loadImage('assets/street_floor.png')
+    }
+  ];
+}
 
 function setup() {
   createCanvas(1000, 560, WEBGL);
@@ -46,31 +74,42 @@ function draw() {
   ambientLight(150);
   directionalLight(255, 255, 255, 0.5, 0.8, -0.5);
 
-  // Actualizar lógica primero
-  if (gameState === "fight") {
-    handleInput();
-    updateTimer();
-  }
-  
-  player1.update();
-  player2.update();
+  // Separar lógica de Menú vs Pelea
+  if (gameState === "menu") {
+    // Efecto de cámara rotando lentamente para la vista previa
+    let camRadius = 800;
+    let camX = cos(frameCount * 0.005) * camRadius;
+    let camZ = sin(frameCount * 0.005) * camRadius;
+    camera(camX, -200, camZ, 0, 50, 0, 0, 1, 0);
+    
+    // Si elige Random (4), cicla los fondos. Si no, muestra el seleccionado
+    let previewIndex = menuSelectionIndex === 4 ? floor(frameCount / 60) % 4 : menuSelectionIndex;
+    drawBackground(previewIndex);
+    
+    hud.clear();
+    drawMenu();
+  } else {
+    // --- Lógica y Renderizado de Pelea ---
+    if (gameState === "fight") {
+      handleInput();
+      updateTimer();
+    }
+    
+    player1.update();
+    player2.update();
 
-  // Actualizar cámara dinámica
-  updateCamera();
+    updateCamera();
+    drawBackground(selectedStageIndex); // Dibuja el escenario seleccionado
 
-  // Dibujar el Ring
-  drawBackground();
+    player1.show(player2);
+    player2.show(player1);
 
-  // Dibujar jugadores
-  player1.show(player2);
-  player2.show(player1);
+    hud.clear();
+    drawHUD();
 
-  // Dibujar y superponer el HUD
-  hud.clear();
-  drawHUD();
-
-  if (gameState !== "fight") {
-    showRoundOverMessage();
+    if (gameState !== "fight") {
+      showRoundOverMessage();
+    }
   }
 
   // Renderizar HUD estático ignorando la cámara 3D
@@ -91,44 +130,67 @@ function updateCamera() {
   // Distancia entre jugadores
   let d = dist(player1.x, player1.z, player2.x, player2.z);
   
-  // Configurar cámara (se aleja si están lejos, se acerca si están cerca)
-  let camHeight = -100 - (d * 0.1);
-  let camDistance = 350 + (d * 0.6);
+  // Cámara más baja y apuntando más arriba para que el suelo quede en la parte inferior
+  let camHeight = -30 - (d * 0.05); 
+  let camDistance = 420 + (d * 0.7);
   
   camera(
     midX, camHeight, midZ + camDistance, // Ojo (Posición de la cámara)
-    midX, 50, midZ,                      // Centro (Hacia donde mira)
+    midX, -30, midZ,                     // Centro (Apunta más arriba, hacia el horizonte)
     0, 1, 0                              // Eje Arriba
   );
 }
 
-function drawBackground() {
-  // Dibujar el Ring (Plataforma principal)
-  push();
-  translate(0, groundY + 50, 0); // 50 es la mitad del alto del ring
-  fill(45, 45, 60);
-  ambientMaterial(45, 45, 60);
-  stroke(30);
-  box(800, 100, 600); // Ring de 800x600
-  pop();
+function drawBackground(stageIdx) {
+  if (stageIdx === undefined) stageIdx = selectedStageIndex;
   
-  // Línea perimetral del Ring (Límite visual)
+  let bg = stages[stageIdx].bg;
+  let fl = stages[stageIdx].floor;
+
+  // Fondo del escenario hiper-escalado
   push();
-  translate(0, groundY + 4, 0);
-  fill(180, 50, 50);
-  ambientMaterial(180, 50, 50);
+  translate(0, -400, -3500); 
   noStroke();
-  box(790, 8, 590);
+  texture(bg);
+  plane(16000, 9000); 
   pop();
+
+  // Suelo extendido masivamente
+  push();
+  translate(0, groundY + 50, 0); 
+  noStroke();
+  texture(fl);
+  box(12000, 100, 12000); 
+  pop();
+}
+
+function drawMenu() {
+  hud.fill(0, 0, 0, 160);
+  hud.noStroke();
+  hud.rect(0, 0, width, height);
   
-  // Centro del Ring
-  push();
-  translate(0, groundY + 5, 0);
-  fill(200);
-  ambientMaterial(200);
-  noStroke();
-  cylinder(40, 2);
-  pop();
+  hud.textAlign(CENTER, CENTER);
+  hud.fill(0, 255, 255);
+  hud.textSize(54);
+  hud.text("SELECT STAGE", width/2, 100);
+  
+  let options = ["Cyberpunk City", "Golden Bridge", "Desert Ruins", "Urban Street", "Random"];
+  
+  hud.textSize(32);
+  for (let i = 0; i < options.length; i++) {
+    let y = 200 + i * 50;
+    if (i === menuSelectionIndex) {
+      hud.fill(255, 255, 0);
+      hud.text("► " + options[i] + " ◄", width/2, y);
+    } else {
+      hud.fill(200);
+      hud.text(options[i], width/2, y);
+    }
+  }
+  
+  hud.textSize(16);
+  hud.fill(180);
+  hud.text("W/S o ARRIBA/ABAJO para navegar  -  ENTER para seleccionar", width/2, height - 50);
 }
 
 function handleInput() {
@@ -156,7 +218,32 @@ function handleInput() {
 }
 
 function keyPressed() {
-  if (gameState === "fight") {
+  if (gameState === "menu") {
+    // Navegación de menú
+    if (keyCode === 87 || keyCode === UP_ARROW) {
+      menuSelectionIndex--;
+      if (menuSelectionIndex < 0) menuSelectionIndex = 4;
+    }
+    if (keyCode === 83 || keyCode === DOWN_ARROW) {
+      menuSelectionIndex++;
+      if (menuSelectionIndex > 4) menuSelectionIndex = 0;
+    }
+    
+    // Selección
+    if (keyCode === ENTER) {
+      if (menuSelectionIndex === 4) { // Random
+        selectedStageIndex = floor(random(0, 4));
+      } else {
+        selectedStageIndex = menuSelectionIndex;
+      }
+      
+      gameState = "fight";
+      player1.reset(-150, groundY, 0);
+      player2.reset(150, groundY, 0);
+      roundTime = 99;
+      winner = null;
+    }
+  } else if (gameState === "fight") {
     // Saltos
     if (keyCode === player1.controls.jump) player1.jump();
     if (keyCode === player2.controls.jump) player2.jump();
@@ -165,9 +252,9 @@ function keyPressed() {
     if (keyCode === player1.controls.attack) player1.attack(player2);
     if (keyCode === player2.controls.attack) player2.attack(player1);
   } else if (gameState === "roundover") {
-    // Reiniciar al presionar Enter
+    // Volver al menú al presionar Enter
     if (keyCode === ENTER) {
-      nextRound();
+      gameState = "menu";
     }
   }
 }
@@ -184,41 +271,87 @@ function updateTimer() {
 
 function drawHUD() {
   let barWidth = 350;
-  let barHeight = 22;
+  let barHeight = 24;
 
-  // --- Jugador 1: HUD izquierda ---
-  hud.fill(50);
+  // --- Pantalla / Marco para Jugador 1 ---
+  hud.push();
+  // Borde estilo pantalla sci-fi
+  hud.stroke(0, 255, 255, 180); // Borde cyan brillante
+  hud.strokeWeight(2);
+  hud.fill(20, 20, 30, 180); // Fondo oscuro translúcido
+  hud.rect(40, 20, barWidth + 20, barHeight + 40, 8); // Contenedor pantalla
+  
+  // Fondo de la barra
   hud.noStroke();
-  hud.rect(50, 40, barWidth, barHeight, 4);
+  hud.fill(50, 0, 0);
+  hud.rect(50, 50, barWidth, barHeight, 4);
+  // Barra de vida
   let p1HealthWidth = map(player1.health, 0, player1.maxHealth, 0, barWidth);
-  hud.fill(230, 70, 70);
-  hud.rect(50, 40, p1HealthWidth, barHeight, 4);
-  hud.fill(255);
-  hud.textSize(16);
+  hud.fill(255, 50, 50);
+  hud.rect(50, 50, p1HealthWidth, barHeight, 4);
+  
+  // Texto
+  hud.fill(0, 255, 255);
+  hud.textSize(14);
   hud.textAlign(LEFT, CENTER);
-  hud.text("PLAYER 1 (WASD/Espacio | Ataque:F Bloqueo:G)", 50, 25);
-  hud.text("Victorias: " + player1.wins, 50, 80);
-
-  // --- Jugador 2: HUD derecha ---
-  hud.fill(50);
-  hud.rect(width - 50 - barWidth, 40, barWidth, barHeight, 4);
-  let p2HealthWidth = map(player2.health, 0, player2.maxHealth, 0, barWidth);
-  hud.fill(70, 140, 230);
-  hud.rect(width - 50 - barWidth, 40, p2HealthWidth, barHeight, 4);
+  hud.text("PLAYER 1 (WASD / Espacio)", 50, 35);
   hud.fill(255);
-  hud.textAlign(RIGHT, CENTER);
-  hud.text("PLAYER 2 (Flechas/Shift | Ataque:J Bloqueo:K)", width - 50, 25);
-  hud.text("Victorias: " + player2.wins, width - 50, 80);
+  hud.text("Wins: " + player1.wins, 50 + barWidth - 60, 35);
+  hud.pop();
 
-  // --- Cronómetro Central ---
-  hud.fill(255, 230, 100);
-  hud.rectMode(CENTER);
-  hud.rect(width/2, 50, 70, 50, 6);
-  hud.fill(0);
+  // --- Pantalla / Marco para Jugador 2 ---
+  hud.push();
+  let p2X = width - 40 - (barWidth + 20);
+  hud.stroke(255, 0, 255, 180); // Borde magenta brillante
+  hud.strokeWeight(2);
+  hud.fill(20, 20, 30, 180);
+  hud.rect(p2X, 20, barWidth + 20, barHeight + 40, 8);
+  
+  // Fondo de la barra
+  hud.noStroke();
+  hud.fill(0, 0, 50);
+  hud.rect(p2X + 10, 50, barWidth, barHeight, 4);
+  // Barra de vida alineada a la derecha
+  let p2HealthWidth = map(player2.health, 0, player2.maxHealth, 0, barWidth);
+  hud.fill(50, 150, 255);
+  hud.rect(p2X + 10 + (barWidth - p2HealthWidth), 50, p2HealthWidth, barHeight, 4);
+  
+  // Texto
+  hud.fill(255, 0, 255);
+  hud.textSize(14);
+  hud.textAlign(RIGHT, CENTER);
+  hud.text("PLAYER 2 (Flechas / Shift)", p2X + barWidth + 10, 35);
+  hud.fill(255);
+  hud.textAlign(LEFT, CENTER);
+  hud.text("Wins: " + player2.wins, p2X + 10, 35);
+  hud.pop();
+
+  // --- Cronómetro (Contorno de Reloj) ---
+  hud.push();
+  hud.translate(width/2, 50);
+  
+  // Aro exterior del reloj
+  hud.stroke(255, 215, 0, 220); // Dorado brillante
+  hud.strokeWeight(4);
+  hud.fill(15, 15, 25, 240); // Cristal oscuro
+  hud.circle(0, 0, 70); 
+  
+  // Aro interior sutil
+  hud.stroke(255, 255, 255, 80);
+  hud.strokeWeight(2);
+  hud.circle(0, 0, 56);
+  
+  // Texto del tiempo
+  hud.noStroke();
+  hud.fill(255);
+  if (roundTime <= 10) {
+    hud.fill(255, 50, 50); // Parpadeo rojo si queda poco tiempo
+  }
   hud.textAlign(CENTER, CENTER);
-  hud.textSize(28);
-  hud.text(roundTime, width/2, 50);
-  hud.rectMode(CORNER);
+  hud.textSize(32);
+  // Pequeño ajuste para centrar verticalmente el texto en p5
+  hud.text(roundTime, 0, 2); 
+  hud.pop();
 }
 
 function checkRoundOver() {
