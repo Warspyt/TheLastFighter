@@ -59,8 +59,6 @@ class Fighter {
 
     this.x += this.vx;
     this.z += this.vz;
-    this.vx = 0;
-    this.vz = 0;
 
     // Límites del Ring (800x600 centrado en 0,0)
     this.x = constrain(this.x, -400 + this.w/2, 400 - this.w/2);
@@ -90,6 +88,9 @@ class Fighter {
     if (!this.isBlocking) {
       this.vx = dirX * this.speed;
       this.vz = dirZ * this.speed;
+    } else {
+      this.vx = 0;
+      this.vz = 0;
     }
   }
 
@@ -120,7 +121,8 @@ class Fighter {
       let attackRange = 160 * cScale; 
 
       // Evaluar secuencias especiales y combos
-      if (this.inputBuffer.join('') === 'BBA') {
+      let abstractCombo = this.character && this.character.ultimateCombo ? this.character.ultimateCombo.join('') : "BBA";
+      if (this.inputBuffer.join('') === abstractCombo) {
         this.attackType = "strong";
         damage = 35;
         attackRange = 250 * cScale; // Más rango

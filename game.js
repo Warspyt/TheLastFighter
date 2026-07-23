@@ -3,7 +3,9 @@ let player2;
 let groundY = 150;
 let roundTime = 99;
 let roundTimer = 0;
-let gameState = "charSelect"; // "charSelect", "menu", "fight", "roundover", "gameover"
+let roundNumber = 1;
+let roundStartTimer = 0;
+let gameState = "charSelect"; // "charSelect", "menu", "prebattle", "roundstart", "fight", "roundover", "gameover"
 let winner = null;
 let hud; // Búfer 2D para interfaz
 let stages = [];
@@ -38,7 +40,7 @@ function preload() {
       floor: loadImage('assets/street_floor.png')
     }
   ];
-  
+
   characters = [
     {
       name: "CAPTAIN COMMANDO",
@@ -56,7 +58,8 @@ function preload() {
         comboFinisher: [40, 41, 42],
         strongAttack: [27, 28]
       },
-      ultimateName: "CAPTAIN STORM"
+      ultimateName: "CAPTAIN STORM",
+      ultimateCombo: ["B", "B", "A"]
     },
     {
       name: "ONSLAUGHT",
@@ -74,7 +77,8 @@ function preload() {
         comboFinisher: [60, 61, 62],
         strongAttack: [54, 55]
       },
-      ultimateName: "MAGNETIC SHOCKWAVE"
+      ultimateName: "MAGNETIC SHOCKWAVE",
+      ultimateCombo: ["A", "B", "A"]
     },
     {
       name: "CYBER WOO",
@@ -93,7 +97,8 @@ function preload() {
         comboFinisher: [85, 86, 87],
         strongAttack: [80, 81]
       },
-      ultimateName: "PLASMA CANNON"
+      ultimateName: "PLASMA CANNON",
+      ultimateCombo: ["B", "A", "A"]
     },
     {
       name: "KYO KUSANAGI",
@@ -104,7 +109,7 @@ function preload() {
       flipDefault: true,
       animations: { 
         idle: [0, 1, 2, 3, 4, 5, 6, 7], 
-        walk: [51, 52, 53, 54, 55, 56], 
+        walk: [10, 11, 12, 13, 14, 15, 16], 
         attack: [42, 43, 44, 45], 
         jump: [22, 23, 24],
         block: [11],
@@ -112,14 +117,15 @@ function preload() {
         comboFinisher: [92, 93, 94],
         strongAttack: [82, 83, 84, 85]
       },
-      ultimateName: "OROCHI NAGI"
+      ultimateName: "OROCHI NAGI",
+      ultimateCombo: ["B", "B", "A"]
     }
   ];
 }
 
 function setup() {
   createCanvas(1000, 560, WEBGL);
-  
+
   hud = createGraphics(1000, 560);
 
   // Teclas Jugador 1: WASD (Movimiento), Espacio (Saltar), F (Atacar), G (Bloquear)
@@ -151,34 +157,58 @@ function setup() {
 
 function draw() {
   background(20, 20, 35);
-  
+
   // Separar lógica por estado
   if (gameState === "charSelect") {
     // Fondo y reseteo de cámara 3D para que no interfiera
-    camera(0, 0, (height/2.0) / tan(PI*30.0 / 180.0), 0, 0, 0, 0, 1, 0);
+    camera(0, 0, (height / 2.0) / tan(PI * 30.0 / 180.0), 0, 0, 0, 0, 1, 0);
     hud.clear();
     drawCharSelect();
   } else if (gameState === "menu") {
-    // Paneo cinematográfico lineal paralelo al escenario (evita ver distorsión de perspectiva)
     let panX = sin(frameCount * 0.005) * 600; // Oscila de -600 a +600
     // La cámara mira hacia el frente directo (panX, -150, 0)
     camera(panX, -150, 600, panX, -150, 0, 0, 1, 0);
-    
+
     let previewIndex = menuSelectionIndex === 4 ? floor(frameCount / 60) % 4 : menuSelectionIndex;
     drawBackground(previewIndex);
-    
+
     hud.clear();
     drawMenu();
   } else if (gameState === "prebattle") {
-    camera(0, 0, (height/2.0) / tan(PI*30.0 / 180.0), 0, 0, 0, 0, 1, 0);
+    camera(0, 0, (height / 2.0) / tan(PI * 30.0 / 180.0), 0, 0, 0, 0, 1, 0);
     hud.clear();
     drawPreBattle();
+  } else if (gameState === "roundstart") {
+    // Escena de cámara de pelea (paneo al centro)
+    let midX = (player1.x + player2.x) / 2;
+    let midZ = (player1.z + player2.z) / 2;
+    let d = dist(player1.x, player1.z, player2.x, player2.z);
+    let camHeight = -30 - (d * 0.05);
+    let camDistance = 420 + (d * 0.7);
+    camera(midX, camHeight, midZ + camDistance, midX, -30, midZ, 0, 1, 0);
+    
+    drawBackground(selectedStageIndex);
+    if (player1.z < player2.z) {
+      player1.show(player2);
+      player2.show(player1);
+    } else {
+      player2.show(player1);
+      player1.show(player2);
+    }
+    
+    hud.clear();
+    drawHUD();
+    drawRoundStart();
+  } else if (gameState === "gameover") {
+    camera(0, 0, (height / 2.0) / tan(PI * 30.0 / 180.0), 0, 0, 0, 0, 1, 0);
+    hud.clear();
+    drawGameOver();
   } else if (gameState === "fight" || gameState === "roundover") {
     // --- Lógica y Renderizado de Pelea ---
     if (gameState === "fight") {
       handleInput();
       updateTimer();
-      
+
       // Comprobar Vida / Muerte
       if (player1.health <= 0 || player2.health <= 0) {
         gameState = "roundover";
@@ -193,16 +223,13 @@ function draw() {
         }
       }
     }
-    
+
     player1.update();
     player2.update();
 
     updateCamera();
     drawBackground(selectedStageIndex); // Dibuja el escenario seleccionado
 
-    // SOLUCIÓN AL BUG DE TRANSPARENCIA: ORDEN Z (Back-to-Front)
-    // Dibujamos primero al jugador más alejado de la cámara.
-    // Dado que la cámara mira desde +Z hacia -Z, el jugador con Z más pequeño está más lejos.
     if (player1.z < player2.z) {
       player1.show(player2);
       player2.show(player1);
@@ -221,14 +248,14 @@ function draw() {
     drawHUD();
 
     if (gameState !== "fight") {
-      showRoundOverMessage();
+      drawRoundOver();
     }
   }
 
   // Renderizar HUD estático ignorando la cámara 3D
   push();
   resetMatrix();
-  camera(0, 0, (height/2.0) / tan(PI*30.0 / 180.0), 0, 0, 0, 0, 1, 0); // Cámara por defecto para 2D
+  camera(0, 0, (height / 2.0) / tan(PI * 30.0 / 180.0), 0, 0, 0, 0, 1, 0); // Cámara por defecto para 2D
   noLights();
   imageMode(CENTER);
   image(hud, 0, 0);
@@ -239,14 +266,14 @@ function updateCamera() {
   // Punto medio entre los dos jugadores
   let midX = (player1.x + player2.x) / 2;
   let midZ = (player1.z + player2.z) / 2;
-  
+
   // Distancia entre jugadores
   let d = dist(player1.x, player1.z, player2.x, player2.z);
-  
+
   // Cámara más baja y apuntando más arriba para que el suelo quede en la parte inferior
-  let camHeight = -30 - (d * 0.05); 
+  let camHeight = -30 - (d * 0.05);
   let camDistance = 420 + (d * 0.7);
-  
+
   camera(
     midX, camHeight, midZ + camDistance, // Ojo (Posición de la cámara)
     midX, -30, midZ,                     // Centro (Apunta más arriba, hacia el horizonte)
@@ -257,125 +284,140 @@ function updateCamera() {
 function drawBackground(stageIdx) {
   if (stageIdx === undefined) stageIdx = selectedStageIndex;
   let stage = stages[stageIdx];
-  
+
   if (stage && stage.bg) {
     textureMode(NORMAL);
     texture(stage.bg);
     push();
-    translate(0, -200, -800); 
+    translate(0, -200, -800);
     // Hacer la imagen masiva para que la cámara nunca llegue a sus bordes
-    plane(5000, 2500); 
+    plane(5000, 2500);
     pop();
   }
-  
+
   if (stage && stage.floor) {
     texture(stage.floor);
     push();
     translate(0, groundY, 0);
-    rotateX(PI/2);
+    rotateX(PI / 2);
     // Suelo infinito
-    plane(5000, 5000); 
+    plane(5000, 5000);
     pop();
   }
 }
 
+function getComboString(charData, isP1) {
+  let combo = charData.ultimateCombo || ["B", "B", "A"];
+  let blockKey = isP1 ? "G" : "K";
+  let attackKey = isP1 ? "F" : "J";
+  return combo.map(k => k === "B" ? blockKey : attackKey).join(", ");
+}
+
 function drawPreBattle() {
-  hud.background(10, 10, 20);
-  
+  hud.background(10, 10, 20); // Restaurar fondo opaco
+
   hud.textAlign(CENTER, CENTER);
   hud.fill(255, 215, 0);
   hud.textSize(48);
-  hud.text("ADVANCED CONTROLS", width/2, 60);
-  
+  hud.text("ADVANCED CONTROLS", width / 2, 60);
+
   hud.textSize(24);
   hud.fill(255);
-  hud.text("Learn your moves before the fight!", width/2, 110);
-  
-  // P1 Controls
+  hud.text("Learn your moves before the fight!", width / 2, 110);
+
+  // Jugador 1
   hud.push();
-  hud.translate(width/4, height/2 - 20);
-  hud.fill(20, 20, 40, 200);
+  hud.translate(width / 4, height / 2 + 20);
+  hud.fill(20, 20, 40);
   hud.stroke(0, 255, 255);
   hud.strokeWeight(3);
   hud.rect(-180, -120, 360, 280, 10);
-  
+
   hud.noStroke();
   hud.fill(0, 255, 255);
   hud.textSize(28);
   hud.text("PLAYER 1", 0, -80);
   
-  let p1Ult = player1.character ? player1.character.ultimateName : "ULTIMATE SMASH";
+  let p1Ult = characters[p1CharIndex].ultimateName || "ULTIMATE SMASH";
+  let p1ComboStr = getComboString(characters[p1CharIndex], true);
+  
   hud.fill(255);
   hud.textSize(18);
   hud.text("Basic Jump Attack: SPACE + F", 0, -20);
   hud.text("Combo Finisher: F x3", 0, 20);
-  hud.fill(255, 50, 50);
-  hud.text("Ultimate: " + p1Ult, 0, 70);
-  hud.fill(200);
-  hud.textSize(14);
-  hud.text("(Press G, G, F)", 0, 100);
-  hud.pop();
   
-  // P2 Controls
+  hud.fill(255, 50, 50); // Rojo
+  hud.text("Ultimate: " + p1Ult, 0, 70);
+  
+  hud.fill(200); // Gris
+  hud.textSize(14);
+  hud.text("(Press " + p1ComboStr + ")", 0, 100);
+  hud.pop();
+
+  // Jugador 2
   hud.push();
-  hud.translate(3 * width/4, height/2 - 20);
-  hud.fill(20, 20, 40, 200);
+  hud.translate(3 * width / 4, height / 2 + 20);
+  hud.fill(20, 20, 40);
   hud.stroke(255, 0, 255);
   hud.strokeWeight(3);
   hud.rect(-180, -120, 360, 280, 10);
-  
+
   hud.noStroke();
   hud.fill(255, 0, 255);
   hud.textSize(28);
   hud.text("PLAYER 2", 0, -80);
+
+  let p2Ult = characters[p2CharIndex].ultimateName || "ULTIMATE SMASH";
+  let p2ComboStr = getComboString(characters[p2CharIndex], false);
   
-  let p2Ult = player2.character ? player2.character.ultimateName : "ULTIMATE SMASH";
   hud.fill(255);
   hud.textSize(18);
   hud.text("Basic Jump Attack: SHIFT + J", 0, -20);
   hud.text("Combo Finisher: J x3", 0, 20);
-  hud.fill(255, 50, 50);
-  hud.text("Ultimate: " + p2Ult, 0, 70);
-  hud.fill(200);
-  hud.textSize(14);
-  hud.text("(Press K, K, J)", 0, 100);
-  hud.pop();
   
+  hud.fill(255, 50, 50); // Rojo
+  hud.text("Ultimate: " + p2Ult, 0, 70);
+  
+  hud.fill(200); // Gris
+  hud.textSize(14);
+  hud.text("(Press " + p2ComboStr + ")", 0, 100);
+  hud.pop();
+
   hud.fill(255);
   hud.textSize(24);
-  hud.text("Press ENTER to start the match!", width/2, height - 50);
+  hud.text("Press ENTER to start the match!", width / 2, height - 50);
 }
 
 function drawMenu() {
   // Oscurecer ligeramente para resaltar la interfaz
   hud.fill(0, 0, 0, 100);
   hud.noStroke();
-  hud.rect(0, 0, width, height); 
-  
+  hud.rect(0, 0, width, height);
+
   hud.textAlign(CENTER, CENTER);
   hud.fill(255, 215, 0); // Dorado
   hud.textSize(48);
-  hud.text("SELECT STAGE", width/2, 60);
-  
+  hud.text("SELECT STAGE", width / 2, 60);
+
   let options = [];
   for (let i = 0; i < stages.length; i++) {
     options.push(stages[i].name);
   }
   options.push("RANDOM");
-  
+
   // Nombre del escenario seleccionado
   hud.fill(255);
   hud.textSize(36);
   // Pequeño recuadro translúcido detrás del texto
   hud.fill(0, 0, 0, 150);
-  hud.rect(width/2 - 200, 110, 400, 60, 10);
+  hud.rect(width / 2 - 200, 110, 400, 60, 10);
   hud.fill(0, 255, 255);
-  hud.text(options[menuSelectionIndex], width/2, 140);
-  
+  hud.text(options[menuSelectionIndex], width / 2, 140);
+
   // Flechas intermitentes al lado del nombre
   if (frameCount % 60 < 30) {
-    hud.text("<", width/2 - 170, 140);
-    hud.text(">", width/2 + 170, 140);
+    hud.text("<", width / 2 - 170, 140);
+    hud.text(">", width / 2 + 170, 140);
   }
 
   // --- Galería de Escenarios (Tarjetas) ---
@@ -386,40 +428,39 @@ function drawMenu() {
   let totalWidth = (thumbW * totalOptions) + (gap * (totalOptions - 1));
   let startX = (width - totalWidth) / 2;
   let thumbY = height - 200;
-  
+
   for (let i = 0; i < totalOptions; i++) {
     let tx = startX + i * (thumbW + gap);
-    
-    // Si está seleccionado, animar el tamaño ligeramente y borde brillante
+
     let isSelected = (i === menuSelectionIndex);
     let drawY = isSelected ? thumbY - 10 : thumbY;
-    
+
     hud.strokeWeight(isSelected ? 6 : 2);
     hud.stroke(isSelected ? color(255, 215, 0) : color(100));
     hud.fill(20);
     hud.rect(tx, drawY, thumbW, thumbH, 8);
-    
+
     if (i === totalOptions - 1) { // RANDOM
       hud.noStroke();
       hud.fill(255, 255, 0);
       hud.textSize(60);
       hud.textAlign(CENTER, CENTER);
-      hud.text("?", tx + thumbW/2, drawY + thumbH/2);
+      hud.text("?", tx + thumbW / 2, drawY + thumbH / 2);
     } else {
       let stage = stages[i];
       if (stage && stage.bg) {
         // Recortar la imagen del fondo para la miniatura
-        hud.image(stage.bg, tx + 4, drawY + 4, thumbW - 8, thumbH - 8, 
-                  stage.bg.width/4, stage.bg.height/4, stage.bg.width/2, stage.bg.height/2);
+        hud.image(stage.bg, tx + 4, drawY + 4, thumbW - 8, thumbH - 8,
+          stage.bg.width / 4, stage.bg.height / 4, stage.bg.width / 2, stage.bg.height / 2);
       }
     }
   }
-  
+
   hud.fill(255);
   hud.noStroke();
   hud.textSize(20);
   hud.textAlign(CENTER, CENTER);
-  hud.text("A/D or LEFT/RIGHT to navigate  -  ENTER to select", width/2, height - 30);
+  hud.text("A/D or LEFT/RIGHT to navigate  -  ENTER to select", width / 2, height - 30);
 }
 
 function drawPreview(charData, isFacingLeft) {
@@ -429,46 +470,45 @@ function drawPreview(charData, isFacingLeft) {
     hud.text("?", 0, 0);
     return;
   }
-  
+
   let img = charData.img;
   if (!img) return;
-  
+
   let cols = charData.cols || 8;
   let rows = charData.rows || 1;
   let anims = charData.animations || { idle: [0] };
-  
+
   let frameW = img.width / cols;
   let frameH = img.height / rows;
-  
+
   let activeAnim = anims.idle;
   let animSpeed = 5;
   let frameIndex = activeAnim[floor(frameCount / animSpeed) % activeAnim.length];
-  
+
   let col = frameIndex % cols;
   let row = floor(frameIndex / cols);
-  
+
   let sx = col * frameW;
   let sy = row * frameH;
-  
+
   let cScale = charData.scale || 1.0;
   let drawH = 180 * cScale;
-  
+
   // Limitar el tamaño máximo en la previsualización para personajes colosales como Onslaught
   if (drawH > 220) {
     drawH = 220;
   }
-  
+
   let drawW = drawH * (frameW / frameH);
-  
+
   let flip = isFacingLeft;
   if (charData.flipDefault) flip = !flip;
-  
+
   hud.push();
   if (flip) {
     hud.scale(-1, 1);
   }
-  // Dibujar imagen desplazada ligeramente hacia arriba para no solapar el nombre
-  hud.image(img, -drawW/2, -drawH/2 - 20, drawW, drawH, sx, sy, frameW, frameH);
+  hud.image(img, -drawW / 2, -drawH / 2 - 20, drawW, drawH, sx, sy, frameW, frameH);
   hud.pop();
 }
 
@@ -477,27 +517,27 @@ function drawCharSelect() {
   hud.textAlign(CENTER, CENTER);
   hud.fill(0, 255, 255);
   hud.textSize(48);
-  hud.text("SELECT CHARACTER", width/2, 60);
-  
+  hud.text("SELECT CHARACTER", width / 2, 60);
+
   let options = [];
   for (let i = 0; i < characters.length; i++) {
     options.push(characters[i].name);
   }
   options.push("RANDOM");
-  
+
   // Contenedor Jugador 1
   hud.push();
-  hud.translate(width/4, height/2); // Movido hacia arriba
+  hud.translate(width / 4, height / 2); // Movido hacia arriba
   hud.fill(20, 20, 40);
   hud.stroke(0, 255, 255);
   hud.strokeWeight(4);
   hud.rect(-150, -170, 300, 340, 10); // Más alto (340px)
-  
+
   hud.noStroke();
   hud.fill(0, 255, 255);
   hud.textSize(24);
   hud.text("PLAYER 1", 0, -140);
-  
+
   // Flechas intermitentes
   if (frameCount % 60 < 30 && !p1Ready) {
     hud.fill(0, 255, 255);
@@ -510,11 +550,11 @@ function drawCharSelect() {
   hud.fill(255, 255, 0);
   hud.textSize(28);
   hud.text(options[p1CharIndex], 0, 125);
-  
+
   // Previsualización animada
   let char1 = (p1CharIndex === characters.length) ? "RANDOM" : characters[p1CharIndex];
   drawPreview(char1, false);
-  
+
   if (p1Ready) {
     hud.fill(0, 255, 0);
     hud.textSize(32);
@@ -531,20 +571,20 @@ function drawCharSelect() {
     }
   }
   hud.pop();
-  
+
   // Contenedor Jugador 2
   hud.push();
-  hud.translate(3 * width/4, height/2); // Movido hacia arriba
+  hud.translate(3 * width / 4, height / 2); // Movido hacia arriba
   hud.fill(20, 20, 40);
   hud.stroke(255, 0, 255);
   hud.strokeWeight(4);
   hud.rect(-150, -170, 300, 340, 10); // Más alto (340px)
-  
+
   hud.noStroke();
   hud.fill(255, 0, 255);
   hud.textSize(24);
   hud.text("PLAYER 2", 0, -140);
-  
+
   // Flechas intermitentes
   if (frameCount % 60 < 30 && !p2Ready) {
     hud.fill(255, 0, 255);
@@ -557,11 +597,11 @@ function drawCharSelect() {
   hud.fill(255, 255, 0);
   hud.textSize(28);
   hud.text(options[p2CharIndex], 0, 125);
-  
+
   // Previsualización animada
   let char2 = (p2CharIndex === characters.length) ? "RANDOM" : characters[p2CharIndex];
   drawPreview(char2, true);
-  
+
   if (p2Ready) {
     hud.fill(0, 255, 0);
     hud.textSize(32);
@@ -577,7 +617,7 @@ function drawCharSelect() {
     }
   }
   hud.pop();
-  
+
   // --- Galería de Retratos (Thumbnails) ---
   let totalOptions = options.length;
   let thumbSize = 60;
@@ -585,21 +625,21 @@ function drawCharSelect() {
   let totalWidth = (thumbSize * totalOptions) + (gap * (totalOptions - 1));
   let startX = (width - totalWidth) / 2;
   let thumbY = height - 90; // Bajado mucho más, casi tocando el texto inferior
-  
+
   for (let i = 0; i < totalOptions; i++) {
     let tx = startX + i * (thumbSize + gap);
-    
+
     // Dibujar borde según quién lo selecciona
     hud.strokeWeight(4);
     if (i === p1CharIndex && i === p2CharIndex) {
       // Ambos seleccionan: mitad cyan, mitad magenta
       hud.stroke(0, 255, 255);
-      hud.rect(tx, thumbY, thumbSize/2, thumbSize, 5, 0, 0, 5);
+      hud.rect(tx, thumbY, thumbSize / 2, thumbSize, 5, 0, 0, 5);
       hud.stroke(255, 0, 255);
-      hud.rect(tx + thumbSize/2, thumbY, thumbSize/2, thumbSize, 0, 5, 5, 0);
+      hud.rect(tx + thumbSize / 2, thumbY, thumbSize / 2, thumbSize, 0, 5, 5, 0);
       hud.fill(30);
       hud.noStroke();
-      hud.rect(tx+2, thumbY+2, thumbSize-4, thumbSize-4, 3);
+      hud.rect(tx + 2, thumbY + 2, thumbSize - 4, thumbSize - 4, 3);
     } else if (i === p1CharIndex) {
       hud.stroke(0, 255, 255);
       hud.fill(30);
@@ -613,14 +653,14 @@ function drawCharSelect() {
       hud.fill(30);
       hud.rect(tx, thumbY, thumbSize, thumbSize, 5);
     }
-    
+
     // Dibujar contenido (rostro o ?)
     if (i === totalOptions - 1) { // RANDOM
       hud.noStroke();
       hud.fill(255, 255, 0);
       hud.textSize(40);
       hud.textAlign(CENTER, CENTER);
-      hud.text("?", tx + thumbSize/2, thumbY + thumbSize/2);
+      hud.text("?", tx + thumbSize / 2, thumbY + thumbSize / 2);
     } else {
       let char = characters[i];
       if (char.img) {
@@ -632,9 +672,9 @@ function drawCharSelect() {
         let idleFrame = char.animations.idle[0];
         let sx = (idleFrame % cols) * fw;
         let sy = floor(idleFrame / cols) * fh;
-        
-        hud.image(char.img, tx + 5, thumbY + 5, thumbSize - 10, thumbSize - 10, 
-                  sx + fw * 0.15, sy + fh * 0.1, fw * 0.7, fh * 0.7); // Recorte ajustado
+
+        hud.image(char.img, tx + 5, thumbY + 5, thumbSize - 10, thumbSize - 10,
+          sx + fw * 0.15, sy + fh * 0.1, fw * 0.7, fh * 0.7); // Recorte ajustado
       }
     }
   }
@@ -648,7 +688,7 @@ function handleInput() {
   if (keyIsDown(player1.controls.right)) p1DirX = 1;
   if (keyIsDown(player1.controls.up)) p1DirZ = -1;
   if (keyIsDown(player1.controls.down)) p1DirZ = 1;
-  
+
   player1.move(p1DirX, p1DirZ);
   player1.block(keyIsDown(player1.controls.block));
 
@@ -659,7 +699,7 @@ function handleInput() {
   if (keyIsDown(player2.controls.right)) p2DirX = 1;
   if (keyIsDown(player2.controls.up)) p2DirZ = -1;
   if (keyIsDown(player2.controls.down)) p2DirZ = 1;
-  
+
   player2.move(p2DirX, p2DirZ);
   player2.block(keyIsDown(player2.controls.block));
 }
@@ -670,26 +710,26 @@ function keyPressed() {
     if (!p1Ready) {
       if (keyCode === 87 || keyCode === 65) { p1CharIndex = (p1CharIndex - 1 + totalOptions) % totalOptions; }
       if (keyCode === 83 || keyCode === 68) { p1CharIndex = (p1CharIndex + 1) % totalOptions; }
-      if (keyCode === 70) { 
-        p1Ready = true; 
+      if (keyCode === 70) {
+        p1Ready = true;
         if (p1CharIndex === characters.length) p1CharIndex = floor(random(characters.length));
       }
     }
     if (!p2Ready) {
       if (keyCode === UP_ARROW || keyCode === LEFT_ARROW) { p2CharIndex = (p2CharIndex - 1 + totalOptions) % totalOptions; }
       if (keyCode === DOWN_ARROW || keyCode === RIGHT_ARROW) { p2CharIndex = (p2CharIndex + 1) % totalOptions; }
-      if (keyCode === 74) { 
-        p2Ready = true; 
+      if (keyCode === 74) {
+        p2Ready = true;
         if (p2CharIndex === characters.length) p2CharIndex = floor(random(characters.length));
       }
     }
-    
+
     // Si ambos están listos, pasamos a seleccionar escenario
     if (p1Ready && p2Ready) {
       // Asignar los personajes
       player1.setCharacter(characters[p1CharIndex]);
       player2.setCharacter(characters[p2CharIndex]);
-      
+
       gameState = "menu"; // Ir a etapa de escenario
     }
   } else if (gameState === "menu") {
@@ -702,7 +742,7 @@ function keyPressed() {
       menuSelectionIndex++;
       if (menuSelectionIndex > 4) menuSelectionIndex = 0;
     }
-    
+
     // Selección
     if (keyCode === ENTER) {
       if (menuSelectionIndex === 4) { // Random
@@ -710,16 +750,42 @@ function keyPressed() {
       } else {
         selectedStageIndex = menuSelectionIndex;
       }
-      
+
       gameState = "prebattle"; // Mostrar controles antes de pelear
     }
   } else if (gameState === "prebattle") {
     if (keyCode === ENTER) {
-      gameState = "fight";
+      // Setup the Match
+      player1.wins = 0;
+      player2.wins = 0;
+      roundNumber = 1;
+      
+      // Prepare Round 1
       player1.reset(-150, groundY, 0);
       player2.reset(150, groundY, 0);
-      roundTime = 99;
-      winner = null;
+      gameState = "roundstart";
+      roundStartTimer = millis();
+    }
+  } else if (gameState === "roundstart") {
+    // Wait in this state
+  } else if (gameState === "roundover") {
+    if (keyIsDown(ENTER)) {
+      if (player1.wins >= 2 || player2.wins >= 2) {
+        gameState = "gameover";
+      } else {
+        // ROUND OVER - Siguiente ronda
+        roundNumber++;
+        player1.reset(-150, groundY, 0);
+        player2.reset(150, groundY, 0);
+        gameState = "roundstart";
+        roundStartTimer = millis();
+      }
+    }
+  } else if (gameState === "gameover") {
+    if (keyIsDown(ENTER)) {
+      player1.wins = 0;
+      player2.wins = 0;
+      gameState = "menu";
     }
   } else if (gameState === "fight") {
     // Saltos
@@ -729,13 +795,6 @@ function keyPressed() {
     // Ataques
     if (keyCode === player1.controls.attack) player1.attack(player2);
     if (keyCode === player2.controls.attack) player2.attack(player1);
-  } else if (gameState === "roundover") {
-    // Volver al inicio (selección de personaje) al presionar Enter
-    if (keyCode === ENTER) {
-      p1Ready = false;
-      p2Ready = false;
-      gameState = "charSelect";
-    }
   }
 }
 
@@ -760,26 +819,35 @@ function drawHUD() {
   hud.strokeWeight(2);
   hud.fill(20, 20, 30, 180); // Fondo oscuro translúcido
   hud.rect(40, 20, barWidth + 20, barHeight + 40, 8); // Contenedor pantalla
-  
+
   // Barras de vida J1
   let p1Name = player1.character ? player1.character.name : "PLAYER 1";
   hud.fill(255, 0, 0);
   hud.rect(50, 50, 350, 20); // Ancho aumentado a 350 para llenar la caja
   hud.fill(0, 255, 0);
   hud.rect(50, 50, 350 * (player1.health / player1.maxHealth), 20);
-  
+
   // Textos J1
   hud.stroke(0, 255, 255); // Borde cyan
   hud.strokeWeight(2); // Mismo grosor
-  hud.fill(255);
+  hud.fill(0, 255, 255);
   hud.textSize(20);
   hud.textAlign(LEFT, TOP);
-  hud.text(p1Name + " (Wins: " + player1.wins + ")", 50, 25);
+  hud.text(p1Name, 50, 25);
   
+  // Dibujar coronas/marcas de victorias (Rondas ganadas)
+  hud.noStroke();
+  for(let w = 0; w < 2; w++) {
+    if (w < player1.wins) hud.fill(255, 215, 0); // Estrella dorada encendida
+    else hud.fill(50, 50, 50); // Apagada
+    hud.circle(55 + w * 25, 85, 16);
+  }
+
+  hud.fill(0, 255, 255);
   hud.textAlign(LEFT, BOTTOM); // Alineación inferior simétrica
   hud.text("(W/S/A/D: Move | Space: Jump | F: Attack)", 50, height - 30);
   hud.pop();
-  
+
   // --- Pantalla / Marco para Jugador 2 ---
   hud.push();
   let p2BoxX = width - 410; // Ajustado para mantener simetría
@@ -787,7 +855,7 @@ function drawHUD() {
   hud.strokeWeight(2);
   hud.fill(20, 20, 30, 180);
   hud.rect(p2BoxX, 20, barWidth + 20, barHeight + 40, 8); // Contenedor pantalla
-  
+
   // Controles P2
   hud.stroke(255, 0, 255); // Borde magenta
   hud.strokeWeight(2); // Mismo grosor
@@ -803,7 +871,7 @@ function drawHUD() {
   hud.fill(0, 255, 0);
   let p2HealthWidth = 350 * (player2.health / player2.maxHealth);
   hud.rect(width - 400 + (350 - p2HealthWidth), 50, p2HealthWidth, 20);
-  
+
   // Textos J2
   hud.stroke(255, 0, 255); // Borde magenta
   hud.strokeWeight(2);
@@ -814,24 +882,24 @@ function drawHUD() {
 
   // --- Cronómetro (Contorno de Reloj) ---
   hud.push();
-  hud.translate(width/2, 50);
-  
+  hud.translate(width / 2, 50);
+
   hud.noStroke();
   hud.fill(15, 15, 25, 240); // Cristal oscuro
   hud.circle(0, 0, 70);
-  
+
   let timeRatio = roundTime / 99.0;
   hud.stroke(255, 215, 0, 220); // Dorado brillante
   hud.strokeWeight(4);
   hud.noFill();
   // El arco decrece a medida que el tiempo se agota
-  hud.arc(0, 0, 70, 70, -PI/2, -PI/2 + (TWO_PI * timeRatio));
-  
+  hud.arc(0, 0, 70, 70, -PI / 2, -PI / 2 + (TWO_PI * timeRatio));
+
   // Aro interior sutil
   hud.stroke(255, 255, 255, 80);
   hud.strokeWeight(2);
   hud.circle(0, 0, 56);
-  
+
   // Texto del tiempo
   hud.noStroke();
   hud.fill(255);
@@ -841,7 +909,7 @@ function drawHUD() {
   hud.textAlign(CENTER, CENTER);
   hud.textSize(32);
   // Pequeño ajuste para centrar verticalmente el texto en p5
-  hud.text(roundTime, 0, 2); 
+  hud.text(roundTime, 0, 2);
   hud.pop();
 }
 
@@ -872,32 +940,91 @@ function determineWinnerByHealth() {
   }
 }
 
-function showRoundOverMessage() {
-  hud.fill(0, 0, 0, 200);
-  hud.rect(0, height / 2 - 80, width, 160);
-
+function drawRoundOver() {
+  hud.background(0, 0, 0, 150);
+  
   hud.textAlign(CENTER, CENTER);
   hud.fill(255, 255, 0);
   hud.textSize(54);
   
+  let matchOver = (player1.wins >= 2 || player2.wins >= 2);
+
   if (winner === "DRAW") {
-    hud.text("DOUBLE K.O. - DRAW!", width / 2, height / 2 - 20);
+    hud.textSize(54);
+    hud.text("DOUBLE K.O. - DRAW!", width / 2, height / 2 - 30);
   } else if (winner) {
-    let winName = winner.character ? winner.character.name : "PLAYER";
-    hud.text("K.O. - " + winName + " WINS!", width / 2, height / 2 - 20);
+    hud.textSize(36);
+    hud.text("ROUND " + roundNumber + " OVER", width / 2, height / 2 - 60);
+    hud.textSize(54);
+    hud.text(winner.character.name + " WINS!", width / 2, height / 2 - 10);
   } else {
-    hud.text("TIME OVER!", width / 2, height / 2 - 20);
+    hud.textSize(54);
+    hud.text("TIME OVER!", width / 2, height / 2 - 30);
   }
-  
+
   hud.textSize(24);
   hud.fill(255);
-  hud.text("Press ENTER to return to menu", width / 2, height / 2 + 40);
+  if (matchOver) {
+    hud.text("Press ENTER for Victory Screen", width / 2, height / 2 + 50);
+  } else {
+    hud.text("Press ENTER for next round", width / 2, height / 2 + 50);
+  }
 }
 
-function nextRound() {
-  player1.reset(-150, groundY, 0);
-  player2.reset(150, groundY, 0);
-  roundTime = 99;
-  gameState = "fight";
-  winner = null;
+function drawRoundStart() {
+  hud.push();
+  hud.textAlign(CENTER, CENTER);
+  
+  let elapsed = millis() - roundStartTimer;
+  if (elapsed < 1500) {
+    // Mostrar "ROUND X"
+    hud.background(0, 0, 0, 150);
+    hud.fill(255, 215, 0);
+    hud.textSize(80);
+    hud.text("ROUND " + roundNumber, width/2, height/2 - 20);
+    hud.fill(255);
+    hud.textSize(30);
+    hud.text("GET READY!", width/2, height/2 + 50);
+  } else if (elapsed < 2500) {
+    // Mostrar "FIGHT!"
+    hud.fill(255, 0, 0);
+    hud.textSize(100);
+    hud.text("FIGHT!", width/2, height/2);
+  } else {
+    // Empezar a pelear automáticamente
+    gameState = "fight";
+    roundTime = 99;
+    roundTimer = millis();
+  }
+  hud.pop();
+}
+
+function drawGameOver() {
+  hud.background(10, 10, 20); // Fondo oscuro
+  
+  hud.textAlign(CENTER, CENTER);
+  hud.fill(255, 215, 0); // Dorado
+  hud.textSize(80);
+  hud.text("VICTORY!", width / 2, 80);
+  
+  if (winner && winner !== "DRAW") {
+    hud.push();
+    hud.translate(width / 2, height / 2 - 10);
+    hud.scale(1.8); // Escalar al personaje para que se vea imponente
+    // Forzar isFacingLeft a false para que siempre mire al frente/derecha
+    drawPreview(winner.character, false); 
+    hud.pop();
+    
+    hud.fill(255);
+    hud.textSize(54);
+    hud.text(winner.character.name + " WINS", width / 2, height - 90);
+  } else {
+    hud.fill(255);
+    hud.textSize(54);
+    hud.text("IT'S A DRAW", width / 2, height / 2);
+  }
+  
+  hud.fill(200);
+  hud.textSize(24);
+  hud.text("Press ENTER to return to menu", width / 2, height - 50);
 }
