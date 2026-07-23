@@ -46,7 +46,17 @@ function preload() {
       cols: 8,
       rows: 6,
       scale: 1.0,
-      animations: { idle: [0, 1, 2, 3], walk: [8, 9, 10, 11, 12, 13], attack: [5], jump: [30] }
+      animations: { 
+        idle: [0, 1, 2, 3], 
+        walk: [8, 9, 10, 11, 12, 13], 
+        attack: [24, 25, 26], 
+        jump: [30],
+        block: [16],
+        jumpAttack: [33],
+        comboFinisher: [40, 41, 42],
+        strongAttack: [27, 28]
+      },
+      ultimateName: "CAPTAIN STORM"
     },
     {
       name: "ONSLAUGHT",
@@ -54,7 +64,17 @@ function preload() {
       cols: 8,
       rows: 21,
       scale: 1.6,
-      animations: { idle: [0, 1, 2, 3], walk: [8, 9, 10, 11, 12, 13], attack: [53], jump: [48] }
+      animations: { 
+        idle: [0, 1, 2, 3], 
+        walk: [8, 9, 10, 11, 12, 13], 
+        attack: [53], 
+        jump: [48],
+        block: [16],
+        jumpAttack: [49],
+        comboFinisher: [60, 61, 62],
+        strongAttack: [54, 55]
+      },
+      ultimateName: "MAGNETIC SHOCKWAVE"
     },
     {
       name: "CYBER WOO",
@@ -63,7 +83,17 @@ function preload() {
       rows: 10,
       scale: 1.3,
       flipDefault: true,
-      animations: { idle: [0, 1, 2, 3, 4, 5, 6, 7], walk: [10, 11, 12, 13, 14, 15, 16], attack: [77, 78], jump: [34] }
+      animations: { 
+        idle: [0, 1, 2, 3, 4, 5, 6, 7], 
+        walk: [10, 11, 12, 13, 14, 15, 16], 
+        attack: [77, 78], 
+        jump: [34],
+        block: [20],
+        jumpAttack: [35],
+        comboFinisher: [85, 86, 87],
+        strongAttack: [80, 81]
+      },
+      ultimateName: "PLASMA CANNON"
     },
     {
       name: "KYO KUSANAGI",
@@ -72,7 +102,17 @@ function preload() {
       rows: 10,
       scale: 1.1,
       flipDefault: true,
-      animations: { idle: [0, 1, 2, 3, 4, 5, 6, 7], walk: [51, 52, 53, 54, 55, 56], attack: [42, 43, 44, 45], jump: [22, 23, 24] }
+      animations: { 
+        idle: [0, 1, 2, 3, 4, 5, 6, 7], 
+        walk: [51, 52, 53, 54, 55, 56], 
+        attack: [42, 43, 44, 45], 
+        jump: [22, 23, 24],
+        block: [11],
+        jumpAttack: [33, 34],
+        comboFinisher: [92, 93, 94],
+        strongAttack: [82, 83, 84, 85]
+      },
+      ultimateName: "OROCHI NAGI"
     }
   ];
 }
@@ -125,13 +165,16 @@ function draw() {
     let camZ = sin(frameCount * 0.005) * camRadius;
     camera(camX, -200, camZ, 0, 50, 0, 0, 1, 0);
     
-    // Si elige Random (4), cicla los fondos. Si no, muestra el seleccionado
     let previewIndex = menuSelectionIndex === 4 ? floor(frameCount / 60) % 4 : menuSelectionIndex;
     drawBackground(previewIndex);
     
     hud.clear();
     drawMenu();
-  } else {
+  } else if (gameState === "prebattle") {
+    camera(0, 0, (height/2.0) / tan(PI*30.0 / 180.0), 0, 0, 0, 0, 1, 0);
+    hud.clear();
+    drawPreBattle();
+  } else if (gameState === "fight" || gameState === "roundover") {
     // --- Lógica y Renderizado de Pelea ---
     if (gameState === "fight") {
       handleInput();
@@ -233,6 +276,73 @@ function drawBackground(stageIdx) {
   texture(fl);
   box(12000, 100, 12000); 
   pop();
+}
+
+function drawPreBattle() {
+  hud.background(10, 10, 20);
+  
+  hud.textAlign(CENTER, CENTER);
+  hud.fill(255, 215, 0);
+  hud.textSize(48);
+  hud.text("ADVANCED CONTROLS", width/2, 60);
+  
+  hud.textSize(24);
+  hud.fill(255);
+  hud.text("Learn your moves before the fight!", width/2, 110);
+  
+  // P1 Controls
+  hud.push();
+  hud.translate(width/4, height/2 - 20);
+  hud.fill(20, 20, 40, 200);
+  hud.stroke(0, 255, 255);
+  hud.strokeWeight(3);
+  hud.rect(-180, -120, 360, 280, 10);
+  
+  hud.noStroke();
+  hud.fill(0, 255, 255);
+  hud.textSize(28);
+  hud.text("PLAYER 1", 0, -80);
+  
+  let p1Ult = player1.character ? player1.character.ultimateName : "ULTIMATE SMASH";
+  hud.fill(255);
+  hud.textSize(18);
+  hud.text("Basic Jump Attack: SPACE + F", 0, -20);
+  hud.text("Combo Finisher: F x3", 0, 20);
+  hud.fill(255, 50, 50);
+  hud.text("Ultimate: " + p1Ult, 0, 70);
+  hud.fill(200);
+  hud.textSize(14);
+  hud.text("(Press G, G, F)", 0, 100);
+  hud.pop();
+  
+  // P2 Controls
+  hud.push();
+  hud.translate(3 * width/4, height/2 - 20);
+  hud.fill(20, 20, 40, 200);
+  hud.stroke(255, 0, 255);
+  hud.strokeWeight(3);
+  hud.rect(-180, -120, 360, 280, 10);
+  
+  hud.noStroke();
+  hud.fill(255, 0, 255);
+  hud.textSize(28);
+  hud.text("PLAYER 2", 0, -80);
+  
+  let p2Ult = player2.character ? player2.character.ultimateName : "ULTIMATE SMASH";
+  hud.fill(255);
+  hud.textSize(18);
+  hud.text("Basic Jump Attack: SHIFT + J", 0, -20);
+  hud.text("Combo Finisher: J x3", 0, 20);
+  hud.fill(255, 50, 50);
+  hud.text("Ultimate: " + p2Ult, 0, 70);
+  hud.fill(200);
+  hud.textSize(14);
+  hud.text("(Press K, K, J)", 0, 100);
+  hud.pop();
+  
+  hud.fill(255);
+  hud.textSize(24);
+  hud.text("Press ENTER to start the match!", width/2, height - 50);
 }
 
 function drawMenu() {
@@ -403,6 +513,10 @@ function keyPressed() {
         selectedStageIndex = menuSelectionIndex;
       }
       
+      gameState = "prebattle"; // Mostrar controles antes de pelear
+    }
+  } else if (gameState === "prebattle") {
+    if (keyCode === ENTER) {
       gameState = "fight";
       player1.reset(-150, groundY, 0);
       player2.reset(150, groundY, 0);

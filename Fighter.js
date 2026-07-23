@@ -28,6 +28,13 @@ class Fighter {
     this.attackFrame = 0;
     this.attackRange = 60;
     
+    // Combo & Secret Input logic
+    this.comboCount = 0;
+    this.lastAttackTime = 0;
+    this.inputBuffer = [];
+    this.lastInputTime = 0;
+    this.attackType = "normal"; // normal, jump, combo, strong
+    
     this.angle = 0;
     this.wins = 0;
   }
@@ -59,11 +66,20 @@ class Fighter {
     this.x = constrain(this.x, -400 + this.w/2, 400 - this.w/2);
     this.z = constrain(this.z, -300 + this.depth/2, 300 - this.depth/2);
 
+    if (frameCount - this.lastInputTime > 45) {
+      this.inputBuffer = []; // Limpiar buffer si hay pausa
+    }
+
     if (this.attackCooldown > 0) this.attackCooldown--;
     if (this.hurtTimer > 0) this.hurtTimer--;
     if (this.isAttacking) {
       this.attackFrame++;
-      if (this.attackFrame > 15) {
+      let maxFrames = 15;
+      // Las animaciones de combos y ataques fuertes deben durar más tiempo en pantalla
+      if (this.attackType === "strong" || this.attackType === "combo") {
+        maxFrames = 35;
+      }
+      if (this.attackFrame > maxFrames) {
         this.isAttacking = false;
         this.attackFrame = 0;
       }
@@ -85,23 +101,62 @@ class Fighter {
   }
 
   attack(opponent) {
-    if (this.attackCooldown === 0 && !this.isBlocking) {
+    // Permite machacar el botón: si el cooldown es bajo, o si ya estás atacando normalmente (cancelación de combo)
+    let canAttack = (this.attackCooldown <= 5) || (this.isAttacking && this.attackType === "normal");
+    
+    if (canAttack && !this.isBlocking) {
       this.isAttacking = true;
-      this.attackCooldown = 25;
+      this.attackCooldown = 15; // Enfriamiento rápido
       this.attackFrame = 0;
       
+      // Registrar botón en Input Buffer
+      this.inputBuffer.push('A');
+      this.lastInputTime = frameCount;
+      if (this.inputBuffer.length > 3) this.inputBuffer.shift();
+
+      this.attackType = "normal";
+      let damage = 10;
       let cScale = this.character ? (this.character.scale || 1.0) : 1.0;
-      // Rango de ataque masivo para compensar el tamaño titánico de los sprites
       let attackRange = 160 * cScale; 
-      
-      // Hit detection (distancia X considerando el rango expandido)
+
+      // Evaluar secuencias especiales y combos
+      if (this.inputBuffer.join('') === 'BBA') {
+        this.attackType = "strong";
+        damage = 35;
+        attackRange = 250 * cScale; // Más rango
+        this.attackCooldown = 40; // Cooldown largo como penalidad por usar el ultimate
+        this.inputBuffer = []; // Limpiar buffer
+        this.comboCount = 0;
+      } else if (!this.isGrounded) {
+        this.attackType = "jump";
+        damage = 15;
+        attackRange = 280 * cScale; // Ataque aéreo / a distancia
+        this.comboCount = 0;
+      } else {
+        // Combo normal de 3 golpes
+        if (frameCount - this.lastAttackTime < 50) {
+          this.comboCount++;
+        } else {
+          this.comboCount = 1;
+        }
+        this.lastAttackTime = frameCount;
+        
+        if (this.comboCount >= 3) {
+          this.attackType = "combo";
+          damage = 25;
+          attackRange = 200 * cScale;
+          this.attackCooldown = 35; // Penalidad por combo finisher
+          this.comboCount = 0;
+        }
+      }
+
+      // Hit detection
       let distX = abs(this.x - opponent.x);
       let distZ = abs(this.z - opponent.z);
       
       if (distX < (this.w/2 + opponent.w/2 + attackRange) && distZ < 60) {
-        let damage = 10;
         if (opponent.isBlocking) {
-          damage = 2; // Daño mitigado por bloqueo
+          damage = Math.floor(damage * 0.2); // Daño mitigado
         }
         opponent.health = max(opponent.health - damage, 0);
         opponent.hurtTimer = 15; // Activar feedback visual de dolor
@@ -110,6 +165,12 @@ class Fighter {
   }
 
   block(active) {
+    if (active && !this.isBlocking) {
+      // Registrar botón en Input Buffer al momento de presionar
+      this.inputBuffer.push('B');
+      this.lastInputTime = frameCount;
+      if (this.inputBuffer.length > 3) this.inputBuffer.shift();
+    }
     this.isBlocking = active;
   }
 
@@ -130,7 +191,12 @@ class Fighter {
       // Lógica de Animación Fluida (Arreglos)
       let activeAnim = anims.idle; // Idle por defecto
       if (this.hurtTimer > 0) activeAnim = anims.hurt || [anims.idle[0]]; // Animación de dolor o paralización
-      else if (this.isAttacking) activeAnim = anims.attack; 
+      else if (this.isAttacking) {
+        if (this.attackType === "strong") activeAnim = anims.strongAttack || anims.attack;
+        else if (this.attackType === "combo") activeAnim = anims.comboFinisher || anims.attack;
+        else if (this.attackType === "jump") activeAnim = anims.jumpAttack || anims.attack;
+        else activeAnim = anims.attack;
+      } 
       else if (this.isBlocking) activeAnim = anims.block || [anims.idle[0]]; // Se congela si no hay frame de defensa
       else if (abs(this.vx) > 0 || abs(this.vz) > 0) activeAnim = anims.walk;
       else if (!this.isGrounded) activeAnim = anims.jump;
